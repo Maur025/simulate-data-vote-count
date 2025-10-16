@@ -153,3 +153,5 @@ dist
 
 # temporally data of playwright
 tmp/
+
+table-batch-*-to-register.json
