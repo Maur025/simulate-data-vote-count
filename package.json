@@ -9,7 +9,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "tsx watch src/index.ts",
-		"dev:multi": "concurrently \"pnpm dev --from 1 --to 2\" \"pnpm dev --from 3 --to 4\"",
+		"dev:multi": "concurrently \"pnpm dev --from 3 --to 4\" \"pnpm dev --from 5 --to 6\" \"pnpm dev --from 7 --to 8\" \"pnpm dev --from 9 --to 10\" \"pnpm dev --from 11 --to 12\" \"pnpm dev --from 13 --to 14\"",
 		"build": "tsc -p tsconfig-build.json && tsc-alias",
 		"start": "node dist/index.js",
 		"test": "echo \"Error: no test specified\" && exit 1"

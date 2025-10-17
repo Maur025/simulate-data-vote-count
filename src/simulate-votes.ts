@@ -11,6 +11,7 @@ import { BaseData } from './dto/base-data';
 import { LoginResponse } from './dto/response/login-response';
 import { simulateDelay } from './util/simulate-delay';
 import path from 'node:path';
+import { ApiResponse } from './dto/response/api-response';
 
 const { FROM, TO } = appArgs;
 const { DB_URL } = env;
@@ -90,33 +91,91 @@ const saveResult = async (
 ): Promise<void> => {
 	loggerDebug(`SAVING VOTE RESULT`);
 
-	const loginResponse = await fetch(
-		`${DB_URL}/auth/login`,
-		getCommonConfigRequest({ method: 'POST', body: loginPayload })
-	);
+	const loginResponse = await delegateLogin(loginPayload);
 
-	const loginApiResponse = await handleHttpResponse<LoginResponse>(
-		loginResponse
-	);
+	if (!loginResponse) {
+		return;
+	}
 
 	await simulateDelay(0.1);
-
 	loggerInfo(`Logged in as ${loginPayload.usuario}`);
 
-	const response = await fetch(
-		`${DB_URL}/resultado/registrarResultadoMesa`,
-		getCommonConfigRequest({
-			method: 'POST',
-			body: payload,
-			headers: { Authorization: `Bearer ${loginApiResponse.data?.token}` },
-		})
+	const isResultCountSaved = await resultCountsSave(
+		payload,
+		loginResponse?.token
 	);
 
-	await handleHttpResponse<BaseData>(response);
-	await simulateDelay(0.1);
+	if (!isResultCountSaved) {
+		return;
+	}
 
+	await simulateDelay(0.1);
 	loggerInfo(`Saving result for table ${payload.mesaId}`);
 
+	const isImageSaved = await resultImageFileSave(
+		payload,
+		imageBlob,
+		loginResponse?.token
+	);
+
+	if (!isImageSaved) {
+		return;
+	}
+
+	await simulateDelay(0.1);
+	loggerInfo(`Image saved`);
+
+	loggerInfo(`VOTE RESULT SAVED`);
+};
+
+const delegateLogin = async (
+	loginPayload: Record<string, string>
+): Promise<LoginResponse | undefined> => {
+	let loginApiResponse: ApiResponse<LoginResponse> | undefined = undefined;
+
+	try {
+		const loginResponse = await fetch(
+			`${DB_URL}/auth/login`,
+			getCommonConfigRequest({ method: 'POST', body: loginPayload })
+		);
+
+		loginApiResponse = await handleHttpResponse<LoginResponse>(loginResponse);
+	} catch {
+		loggerError(`Login failed for user ${loginPayload.usuario}`);
+	}
+
+	return loginApiResponse?.data;
+};
+
+const resultCountsSave = async (
+	payload: Record<string, unknown>,
+	token: string
+): Promise<boolean> => {
+	try {
+		const response = await fetch(
+			`${DB_URL}/resultado/registrarResultadoMesa`,
+			getCommonConfigRequest({
+				method: 'POST',
+				body: payload,
+				headers: {
+					Authorization: `Bearer ${token}`,
+				},
+			})
+		);
+
+		await handleHttpResponse<BaseData>(response);
+		return true;
+	} catch (error) {
+		loggerError(`Error saving result for table ${payload.mesaId}: ${error}`);
+		return false;
+	}
+};
+
+const resultImageFileSave = async (
+	payload: Record<string, unknown>,
+	imageBlob: Blob,
+	token: string
+): Promise<boolean> => {
 	const form = new FormData();
 
 	form.append('file', imageBlob, 'acta.jpg');
@@ -124,19 +183,22 @@ const saveResult = async (
 	form.append('mesaId', payload.mesaId);
 	form.append('descripcion', 'Acta de resultados');
 
-	const saveFileResponse = await fetch(`${DB_URL}/imagen-resultado/nuevo`, {
-		method: 'POST',
-		body: form,
-		headers: {
-			Authorization: `Bearer ${loginApiResponse.data?.token}`,
-		},
-	});
+	try {
+		const saveFileResponse = await fetch(`${DB_URL}/imagen-resultado/nuevo`, {
+			method: 'POST',
+			body: form,
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		});
 
-	await handleHttpResponse<BaseData>(saveFileResponse);
-	await simulateDelay(0.1);
-	loggerInfo(`Image saved`);
+		await handleHttpResponse<BaseData>(saveFileResponse);
 
-	loggerInfo(`VOTE RESULT SAVED`);
+		return true;
+	} catch (error) {
+		loggerError(`Error saving image for table ${payload.mesaId}: ${error}`);
+		return false;
+	}
 };
 
 const getResultTotals = (
