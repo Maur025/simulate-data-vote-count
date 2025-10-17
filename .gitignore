@@ -155,3 +155,4 @@ dist
 tmp/
 
 table-batch-*-to-register.json
+simulate-vote-app-*.json
