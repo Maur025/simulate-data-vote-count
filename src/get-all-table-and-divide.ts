@@ -1,15 +1,17 @@
-import { loggerDebug, loggerError, loggerInfo } from "@maur025/core-logger";
-import { env } from "./config/env";
-import { getCommonConfigRequest } from "./util/get-common-config-request";
-import { handleHttpResponse } from "./util/handle-http-response";
-import { TableResponse } from "./dto/response/table-response";
-import { ApiResponse } from "./dto/response/api-response";
-import { TableBatchData } from "./dto/table-batch-data";
-import { writeFile } from "node:fs";
+import { loggerDebug, loggerError, loggerInfo } from '@maur025/core-logger';
+import { env } from './config/env';
+import { getCommonConfigRequest } from './util/get-common-config-request';
+import { handleHttpResponse } from './util/handle-http-response';
+import { TableResponse } from './dto/response/table-response';
+import { ApiResponse } from './dto/response/api-response';
+import { TableBatchData } from './dto/table-batch-data';
+import { writeFile } from 'node:fs';
 
 const { DB_URL } = env;
 
-export const getAllTablesAndDivide = async (): Promise<void> => {
+export const getAllTablesAndDivide = async (): Promise<boolean> => {
+	const someErrorOccurred: boolean = false;
+
 	let page: number = 0;
 	const size: number = 500;
 	const responseData = await getTableData(page, size);
@@ -21,7 +23,7 @@ export const getAllTablesAndDivide = async (): Promise<void> => {
 	for (const table of responseData.data) {
 		tableBatch.push({
 			tableId: table.id,
-			delegateId: "",
+			delegateId: '',
 			tableNumber: table.numero,
 			tableTotalEnabled: table.totalHabilitados,
 			isProcessed: false,
@@ -31,13 +33,13 @@ export const getAllTablesAndDivide = async (): Promise<void> => {
 	const totalPages: number = responseData.pagination?.pages || 1;
 
 	while (page < totalPages) {
-		loggerDebug("page " + page);
+		loggerDebug('page ' + page);
 
 		const response = await getTableData(page, size);
 		for (const table of response.data) {
 			tableBatch.push({
 				tableId: table.id,
-				delegateId: "",
+				delegateId: '',
 				tableNumber: table.numero,
 				tableTotalEnabled: table.totalHabilitados,
 				isProcessed: false,
@@ -56,22 +58,30 @@ export const getAllTablesAndDivide = async (): Promise<void> => {
 	if (tableBatch.length > 0) {
 		saveTableJsonFile(tableBatch, batchCount);
 	}
+
+	return someErrorOccurred;
 };
 
-const getTableData = async (page: number, size: number): Promise<ApiResponse<TableResponse[]>> => {
+const getTableData = async (
+	page: number,
+	size: number
+): Promise<ApiResponse<TableResponse[]>> => {
 	const response = await fetch(
 		`${DB_URL}/mesa?page=${page}&size=${size}`,
-		getCommonConfigRequest({ method: "GET" }),
+		getCommonConfigRequest({ method: 'GET' })
 	);
 
 	return handleHttpResponse<TableResponse[]>(response);
 };
 
-const saveTableJsonFile = (tableBatch: TableBatchData[], batchCount: number) => {
+const saveTableJsonFile = (
+	tableBatch: TableBatchData[],
+	batchCount: number
+) => {
 	const batchAsString = JSON.stringify(tableBatch, null, 2);
 	const fileName = `table-batch-${batchCount}-to-register.json`;
 
-	writeFile(fileName, batchAsString, (error) => {
+	writeFile(fileName, batchAsString, error => {
 		if (error) {
 			loggerError(`Error writing json file: ${fileName}`);
 		} else {
